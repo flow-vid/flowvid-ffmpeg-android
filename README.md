@@ -11,10 +11,10 @@ separate shared `libav*.so` files, so it does not collide with FlowVid's libmpv 
 
 | Input | Pin |
 | --- | --- |
-| AndroidX Media3 | `5fb306449733dd71595700c1227ad6087578c559` (tag `1.10.1`) |
+| AndroidX Media3 | `8c6678b657ede1e7883fc164ef73ed483c7796c3` (tag `1.11.1`) |
 | FFmpeg | `3f92512fd1fd6f5e6d6eb45a156c352835314d69` (tested `release/6.0` commit) |
-| Android NDK | `27.2.12479018` |
-| Minimum SDK | API 26 |
+| Android NDK | `28.2.13676358` (r28c, 16 KB page aligned) |
+| Minimum SDK | API 24 |
 | Decoders | ac3, eac3, dca, mlp, truehd |
 | ABIs | arm64-v8a, armeabi-v7a, x86, x86_64 |
 

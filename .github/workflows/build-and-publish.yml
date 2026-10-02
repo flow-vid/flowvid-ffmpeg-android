@@ -11,10 +11,15 @@ on:
         default: ""
 
 env:
-  MEDIA3_REF: "5fb306449733dd71595700c1227ad6087578c559"
-  FFMPEG_REF: "3f92512fd1fd6f5e6d6eb45a156c352835314d69"
+  MEDIA3_REF: "8c6678b657ede1e7883fc164ef73ed483c7796c3" # tag 1.11.1
+  FFMPEG_REF: "3f92512fd1fd6f5e6d6eb45a156c352835314d69" # release/6.0, the branch the 1.11.1 README recommends
   ENABLED_DECODERS: "ac3 eac3 dca mlp truehd"
-  NDK_VERSION: "27.2.12479018"
+  # NDK r28c is the default of AGP 9.0.1, which Media3 1.11.1 uses. r28 links 16 KB-aligned by
+  # default; Media3 1.11 dropped its explicit -z max-page-size=16384 flag, so an older NDK would
+  # silently produce 4 KB-aligned 64-bit libraries.
+  NDK_VERSION: "28.2.13676358"
+  # Lowest Android API the clients support (phone 24, TV 26). FFmpeg is compiled against this API.
+  MIN_SDK: "24"
 
 jobs:
   build:
@@ -70,12 +75,13 @@ jobs:
           git -C media checkout --detach FETCH_HEAD
           test "$(git -C media rev-parse HEAD)" = "${MEDIA3_REF}"
 
-      - name: Override Media3 NDK version
+      # Media3 sets no ndkVersion, so AGP would pick its own default. Pin the JNI build to the same
+      # NDK that builds FFmpeg below.
+      - name: Pin the Media3 FFmpeg module NDK version
         run: |
-          find media -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) \
-            -exec sed -i "s/ndkVersion[[:space:]]*=[[:space:]]*[\"'][^\"']*[\"']/ndkVersion = \"${NDK_VERSION}\"/g" {} \;
-          find media -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) \
-            -exec sed -i "s/ndkVersion[[:space:]]*[\"'][^\"']*[\"']/ndkVersion \"${NDK_VERSION}\"/g" {} \;
+          printf '\nandroid { ndkVersion = "%s" }\n' "${NDK_VERSION}" \
+            >> media/libraries/decoder_ffmpeg/build.gradle.kts
+          tail -n 2 media/libraries/decoder_ffmpeg/build.gradle.kts
 
       - name: Check out exact FFmpeg source
         working-directory: media/libraries/decoder_ffmpeg/src/main/jni
@@ -93,7 +99,7 @@ jobs:
           FFMPEG_MODULE_PATH="$(pwd)/.."
           ./build_ffmpeg.sh \
             "${FFMPEG_MODULE_PATH}" "${NDK_HOME}" "linux-x86_64" \
-            "26" ${ENABLED_DECODERS}
+            "${MIN_SDK}" ${ENABLED_DECODERS}
 
       - name: Assemble AAR
         working-directory: media
@@ -115,12 +121,23 @@ jobs:
             echo "Unexpected shared FFmpeg libraries found"
             exit 1
           fi
+          # 64-bit libraries must be 16 KB page aligned (Android 15+ devices with 16 KB pages).
+          READELF="${ANDROID_HOME}/ndk/${NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for abi in arm64-v8a x86_64; do
+            aligns=$("${READELF}" -lW "inspect/jni/${abi}/libffmpegJNI.so" | awk '$1 == "LOAD" { print $NF }')
+            echo "${abi} LOAD alignments: ${aligns}"
+            test -n "${aligns}"
+            if grep -qv '^0x4000$' <<<"${aligns}"; then
+              echo "libffmpegJNI.so for ${abi} is not 16 KB aligned"
+              exit 1
+            fi
+          done
           cat > dist/build-manifest.txt <<EOF
           recipe_commit=${GITHUB_SHA}
           media3_commit=${MEDIA3_REF}
           ffmpeg_commit=${FFMPEG_REF}
           ndk_version=${NDK_VERSION}
-          min_sdk=26
+          min_sdk=${MIN_SDK}
           decoders=${ENABLED_DECODERS}
           license_mode=LGPL_no_enable_gpl
           abis=arm64-v8a,armeabi-v7a,x86,x86_64
