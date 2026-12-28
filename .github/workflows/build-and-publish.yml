@@ -100,6 +100,16 @@ jobs:
           git -C ffmpeg checkout --detach FETCH_HEAD
           test "$(git -C ffmpeg rev-parse HEAD)" = "${FFMPEG_REF}"
 
+      # FFmpeg's hand-written 32-bit ARM code for MLP/TrueHD (mlpdsp_armv5te.S) counts down from the block
+      # size without testing for zero. A damaged unit sets that size to 0, and the filter then runs through
+      # memory until the app crashes. 64-bit ARM has no such code and uses the plain C version; this makes
+      # armeabi-v7a do the same. NEON stays on.
+      - name: Use the plain C MLP filter on 32-bit ARM
+        working-directory: media/libraries/decoder_ffmpeg/src/main/jni
+        run: |
+          sed -i 's/^    --cpu=armv7-a \\$/    --cpu=armv7-a --disable-armv5te \\/' build_ffmpeg.sh
+          test "$(grep -c -- '--cpu=armv7-a --disable-armv5te' build_ffmpeg.sh)" = 1
+
       - name: Build five-decoder LGPL extension
         working-directory: media/libraries/decoder_ffmpeg/src/main/jni
         run: |
@@ -140,6 +150,11 @@ jobs:
               exit 1
             fi
           done
+          # The ARMv5TE filter must be gone, see the step that switches it off.
+          if "${READELF}" -sW inspect/jni/armeabi-v7a/libffmpegJNI.so | grep 'ff_mlp_filter_channel_arm' > /dev/null; then
+            echo "armeabi-v7a still holds the ARMv5TE MLP filter"
+            exit 1
+          fi
           cat > dist/build-manifest.txt <<EOF
           recipe_commit=${GITHUB_SHA}
           media3_commit=${MEDIA3_REF}
@@ -147,6 +162,7 @@ jobs:
           ndk_version=${NDK_VERSION}
           min_sdk=${MIN_SDK}
           decoders=${ENABLED_DECODERS}
+          armeabi_v7a_configure=--disable-armv5te
           license_mode=LGPL_no_enable_gpl
           abis=arm64-v8a,armeabi-v7a,x86,x86_64
           EOF

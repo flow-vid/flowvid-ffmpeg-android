@@ -18,6 +18,9 @@ separate shared `libav*.so` files, so it does not collide with FlowVid's libmpv 
 | Decoders | ac3, eac3, dca, mlp, truehd |
 | ABIs | arm64-v8a, armeabi-v7a, x86, x86_64 |
 
+On armeabi-v7a FFmpeg is configured with `--disable-armv5te`. Its ARMv5TE filter for MLP and TrueHD
+crashes on a damaged unit (block size 0); the plain C filter gives the same samples and does not.
+
 The tag-triggered workflow checks out those exact commits, builds all four ABIs, rejects unexpected
 shared FFmpeg libraries, and publishes a versioned AAR with `build-manifest.txt`, `SHA256SUMS.txt`
 and a GitHub build-provenance attestation. It fills a draft first and publishes only after every
