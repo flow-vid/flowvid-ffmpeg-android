@@ -26,8 +26,8 @@ shared FFmpeg libraries, and publishes a versioned AAR with `build-manifest.txt`
 and a GitHub build-provenance attestation. It fills a draft first and publishes only after every
 asset is present and digest-checked. GitHub Actions dependencies are pinned to full commit SHAs.
 
-The current immutable release is [`v1.11.1-1`](../../releases/tag/v1.11.1-1). Its AAR SHA-256 is
-`358bb85ae901d4245bb666becc1059a3ee8be138e16db9d3f6f19f5fde002c2c`.
+The current immutable release is [`v1.11.1-2`](../../releases/tag/v1.11.1-2). Its AAR SHA-256 is
+`629ba2a081fdd1ede553c6a0658fdc87d0bb082244b350bd03a022ae50a22b0c`.
 
 Maintainers create a later release by pushing a new tag after reviewing the pinned inputs. The
 workflow rejects a tag that does not match the configured artifact version.
